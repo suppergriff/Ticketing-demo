@@ -181,6 +181,39 @@ app.get("/api/config", (_req, res) => {
   });
 });
 
+const EVENT_TIERS = [
+  { id: "vip", section: "VIP", name: "MAGIC MAN VIP Package", price_sgd: 688, perks: "Soundcheck + Early Entry + Exclusive Laminate" },
+  { id: "cat1", section: "A", name: "CAT 1 Floor Standing", price_sgd: 488, perks: "Priority Gate Entry" },
+  { id: "cat2", section: "B", name: "CAT 2 Lower Bowl", price_sgd: 398, perks: "Reserved Seated" },
+  { id: "cat3", section: "GA", name: "CAT 3 General Admission", price_sgd: 348, perks: "Standard Admission" },
+];
+
+app.get("/api/events", (req, res) => {
+  const q = String(req.query.q || "").trim();
+  const qLower = q.toLowerCase();
+  const tiers = qLower
+    ? EVENT_TIERS.filter(
+        (t) =>
+          t.id.toLowerCase().includes(qLower) ||
+          t.section.toLowerCase().includes(qLower) ||
+          t.name.toLowerCase().includes(qLower) ||
+          t.perks.toLowerCase().includes(qLower),
+      )
+    : EVENT_TIERS;
+  res.set("Cache-Control", "no-store");
+  res.json({
+    ok: true,
+    origin_reached: true,
+    q,
+    matched: tiers.length,
+    cf_ray: String(req.headers["cf-ray"] || ""),
+    cf_ipcountry: String(req.headers["cf-ipcountry"] || ""),
+    timestamp: new Date().toISOString(),
+    event: EVENT,
+    tiers: tiers.length ? tiers : EVENT_TIERS,
+  });
+});
+
 function parseCheckoutBody(req) {
   return {
     email: String(req.body.email || "").trim().toLowerCase(),
