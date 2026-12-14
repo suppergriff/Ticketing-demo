@@ -14,6 +14,7 @@ const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 const MAX_TURNS = 3;
 const MATCH_THRESHOLD = 0.45;
 const GATEWAY_ID = "default";
+const CHAT_MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
 const LANG_CONFIDENCE = 0.8;
 
 type Locale = "zh" | "en";
@@ -419,28 +420,34 @@ async function isUpset(env: Env, englishText: string, originalMessage: string, s
   return score > 0.7 && hasUpsetLanguage(englishText, originalMessage);
 }
 
-function parseClassification(raw: string): Classification | null {
-  const match = raw.match(/\{[\s\S]*\}/);
-  if (!match) return null;
-  try {
-    const parsed = JSON.parse(match[0]) as { lang?: unknown; confidence?: unknown };
-    const lang = parsed.lang === "zh" || parsed.lang === "en" ? parsed.lang : null;
-    if (!lang) return null;
-    const confidence = typeof parsed.confidence === "number" ? parsed.confidence : Number(parsed.confidence);
-    return {
-      lang,
-      confidence: Number.isFinite(confidence) ? confidence : 0,
-    };
-  } catch {
-    return null;
+function parseClassification(raw: unknown): Classification | null {
+  let parsed: { lang?: unknown; confidence?: unknown } | null = null;
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    parsed = raw as { lang?: unknown; confidence?: unknown };
+  } else if (typeof raw === "string") {
+    const match = raw.match(/\{[\s\S]*\}/);
+    if (!match) return null;
+    try {
+      parsed = JSON.parse(match[0]) as { lang?: unknown; confidence?: unknown };
+    } catch {
+      return null;
+    }
   }
+  if (!parsed) return null;
+  const lang = parsed.lang === "zh" || parsed.lang === "en" ? parsed.lang : null;
+  if (!lang) return null;
+  const confidence = typeof parsed.confidence === "number" ? parsed.confidence : Number(parsed.confidence);
+  return {
+    lang,
+    confidence: Number.isFinite(confidence) ? confidence : 0,
+  };
 }
 
 async function classify(env: Env, message: string, sessionId: string): Promise<Classification> {
   try {
     const result = await runAi(
       env,
-      "@cf/meta/llama-3.1-8b-instruct-fp8",
+      CHAT_MODEL,
       {
         messages: [
           {
@@ -624,7 +631,7 @@ async function answer(
 
   const result = await runAi(
     env,
-    "@cf/meta/llama-3.1-8b-instruct-fp8",
+    CHAT_MODEL,
     {
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
@@ -637,7 +644,8 @@ async function answer(
     sessionId,
     locale,
   );
-  const reply = stripSecurityBoilerplate(result.response?.trim() ?? "");
+  const rawReply = typeof result.response === "string" ? result.response : "";
+  const reply = stripSecurityBoilerplate(rawReply.trim());
   if (!reply || reply.includes(COPY.en.noInfo) || reply.includes(COPY.zh.noInfo)) return COPY[locale].noInfo;
   const linked = ensureTicketLink(reply, intentText, matches, locale);
   if (!isVenue(intentText)) return linked;
